@@ -248,6 +248,7 @@ const TM_CLASS = [
   [/^string|^constant\.character|^constant\.other\.format|^punctuation\.definition\.string/, 's'],
   [/^constant\.numeric/, 'n'],
   [/^keyword\.(symbol|operator)/, 'o'],
+  [/^variable\.other\.enummember/, 'f'],   // union cases: tree-sitter's @constructor
   [/^storage\.type|^support\.type|^entity\.name\.(type|section|namespace|class)/, 't'],
   [/^keyword|^storage|^constant\.language/, 'k'],
   [/^support\.function\.attribute|^entity\.other\.attribute/, 'a'],

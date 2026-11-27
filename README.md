@@ -49,7 +49,8 @@ token and no tree. For such a variant (`fsgrammar-master`):
 * **Highlight** — each token is coloured by its innermost scope that maps to a colour
   (`comment`, `string`, `constant.numeric`, `keyword.symbol` / `keyword.operator` as
   operators, other `keyword` / `storage`, `entity.name.type`, `entity.name.function`,
-  `variable`, `punctuation`); container scopes such as `binding.fsharp` are skipped.
+  `variable.other.enummember` as constructors, other `variable`, `punctuation`); container
+  scopes such as `binding.fsharp` are skipped.
   The colour set is the same as for tree-sitter, so the two sides compare directly.
 * **Tree** — the token list: position, text and scope stack, innermost first.
 * **Errors** — tokens the grammar itself scopes `invalid.*` (fsgrammar: bad escapes in
