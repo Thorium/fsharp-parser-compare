@@ -25,7 +25,7 @@ const cases = [
   ['$"{(fun (x:int) -> x) 3}"', [[')', 0, [EMB], [FMT]], ['int', 0, [EMB], [FMT]]]],
   ['$"{x :: xs}"', [[' xs', 0, [EMB], [FMT]]]],
   ['$"{x :> obj} {o :?> string} end"', [[':>', 0, [EMB], [FMT]], [' end', 0, [STR], [EMB]]]],
-  ['$"""{ match o with :? int -> 1 | _ -> 0 }"""', [[':?', 0, [EMB], [FMT]], [' int ', 0, [EMB], [FMT]]]],
+  ['$"""{ match o with :? int -> 1 | _ -> 0 }"""', [[':?', 0, [EMB], [FMT]], ['int', 0, [EMB], [FMT]]]],
   ['$"{t:HH:mm} {x,-10:N2}"', [[':HH:mm', 0, [FMT]], [':N2', 0, [FMT]]]],
   ['$"{folder}\\{file}.txt"', [['file', 0, [EMB], ['invalid.illegal']], ['.txt', 0, [STR], [EMB]]]],
   ['$"C:\\Users\\{name}\\Documents"', [['name', 0, [EMB]], ['"', 0, ['punctuation.definition.string.end.fsharp']]]],

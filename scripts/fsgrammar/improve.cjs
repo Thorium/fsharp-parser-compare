@@ -17,6 +17,10 @@ const ACCESS = r`(private|internal|public)`;
 // A `let` name is a function when parameters follow it.
 const PARAMS = r`(?=\s*(?:<[^=]*?>)?\s*(?:\(|[_[:alpha:]\x60\[{?']))`.replace(/\\x60/g, '`');
 
+// `and Foo(x) =`, `and [<Struct>] Foo =`, `and Foo<'T> internal (x) =`: a type in a `type ... and ...` group
+const AND_TYPE = r`\s+(?:\[<.*?>\]\s*)?(?:(?:private|internal|public)\s+)?[A-Z][\w']*(?>\s*)(?:<[^=]*?>(?>\s*))?(?:(?:private|internal|public)(?>\s*))?(?:\(|=|$)`;
+const AND = r`and(?!\s+(?:get|set)\b|` + AND_TYPE + r`)`;
+
 const bindingEnd = r`\s*((with inline|with)\b|(=|\n+=|(?<=\=)))`;
 const bindingEndCaptures = { 2: { name: 'keyword.fsharp' }, 3: { name: 'keyword.symbol.fsharp' } };
 
@@ -25,7 +29,7 @@ const def = R.definition.patterns;
 const letRule = {
   name: 'binding.fsharp',
   comment: 'let/and binding: the name is a function when parameters follow it',
-  begin: r`\b(let mutable|static let mutable|static let|let inline|let!|let|and inline|and(?!\s+(?:get|set)\b))(\s+rec|mutable)?(\s+\[\<.*\>\])?\s*` + ACCESS + r`?\s+` +
+  begin: r`\b(let mutable|static let mutable|static let|let inline|let!|let|and inline|` + AND + r`)(\s+rec(?:\s+inline\b)?|mutable)?(\s+\[\<.*\>\])?\s*` + ACCESS + r`?\s+` +
     `(?:((?>${BT}|${ID}|${OP}))${PARAMS}|(${LIST}|${BT}|${ID}|${OP}))?`,
   end: bindingEnd,
   beginCaptures: {
@@ -60,12 +64,22 @@ if (!def[0].begin.startsWith(r`\b(let mutable`)) throw new Error('definition[0] 
 def.splice(0, 1, letRule, memberRule);
 // use / use! / and!: not `and get` / `and set`
 const useRule = def.find(p => p.begin && p.begin.startsWith(r`\b(use|use!|and|and!)`));
-useRule.begin = useRule.begin.replace(r`\b(use|use!|and|and!)`, r`\b(use!|use|and!|and(?!\s+(?:get|set)\b))`)
+useRule.begin = useRule.begin.replace(r`\b(use|use!|and|and!)`, r`\b(use!|use|and!|` + AND + r`)`)
   .replace(OLD_BT, BT);
 // with get() / and set(v): get/set are keywords
 const getSet = def.find(p => p.begin && p.begin.startsWith('(?<=with|and)'));
 getSet.beginCaptures[2] = { name: 'keyword.fsharp' };
 getSet.begin = getSet.begin.replace(OLD_BT, BT);
+// `and set v = ...`: an accessor with a bare parameter is a binding too
+if (!getSet.begin.startsWith(r`(?<=with|and)\s*\b((get|set)\s*(?=\())(`)) throw new Error('get/set regex changed');
+getSet.begin = r`(?<=with|and)\s*\b((get|set)\b\s*(?=\(|(?!(?:when|as)\b)[_[:alpha:]]))`;
+delete getSet.beginCaptures[4];
+
+// `and Foo(x) =` in a type group is a type declaration
+const typeRule = R.records.patterns[0];
+if (typeRule.begin !== r`\b(type)[\s]+(private|internal|public)?\s*`) throw new Error('type rule changed');
+typeRule.begin += r`|\b(and)(?=` + AND_TYPE + r`)`;
+typeRule.beginCaptures[3] = { name: 'keyword.fsharp' };
 if (useRule.begin.includes(OLD_BT) || getSet.begin.includes(OLD_BT) || !useRule.begin.includes(BT)) throw new Error('OLD_BT not replaced');
 
 // ----------------------------------------------------- abstract members ---
@@ -195,11 +209,22 @@ R.query_expression = {
 // ------------------------------------------------- type names in exprs ---
 const TYPE_NAME = r`(?:` + BT + r`|[[:alpha:]_][\w']*(?:\.[[:alpha:]_][\w']*)*)`;
 // <...> right after an identifier or number, with no space: type arguments or a unit of measure
-const TARG = r`[^<>=|&;\x22{}]`;
+const TARG = r`[^<>=|&;\x22{}()\[\]]`;
 R.type_arguments = {
   comment: 'List<int>(), typeof<Foo>, 1.0<m/s>: no space before `<`',
   patterns: [{
-    begin: r`(?<=[\w'])(<)(?=[\w'^#(_](?:` + TARG + r`|\|\s*null\b|<` + TARG + r`*>)*>)`,
+    // Arguments start with a name, hold no expression keyword, `->` never closes them, and
+    // parentheses and brackets are balanced: `a<b then c>d`, `when a<b -> c` and
+    // `(fun i -> i<n), x>0` are comparisons.
+    begin: r`(?<=[\w'])(<)(?=(?=[[:alpha:]_'^#(])(?:` + [
+      r`[^<>=|&;\x22{}\-\w()\[\]/]`,
+      r`(?!(?:then|else|do|in|with|when|if|to|and|or)\b)(?>\w+)`,
+      r`->|-(?!>)|/(?!/)`,
+      r`\|\s*null\b`,
+      r`<(?:` + TARG + r`|\[,*\])*>`,
+      r`\((?:` + TARG + r`|->|\(` + TARG + r`*\))*\)`,
+      r`\[` + TARG + r`*\]`,
+    ].join('|') + r`)*>)`,
     end: r`(>)`,
     beginCaptures: { 1: { name: 'keyword.symbol.fsharp' } },
     endCaptures: { 1: { name: 'keyword.symbol.fsharp' } },
@@ -247,7 +272,7 @@ R.builtins = {
     },
     {
       comment: 'member val P = 0 with get, set / with public get, private set',
-      match: r`\b(with)\s+(?:(private|internal|public)\s+)?(get|set)\b(?:\s*(,)\s*(?:(private|internal|public)\s+)?(get|set)\b)?(?![\w'])`,
+      match: r`\b(with)\s+(?:(private|internal|public)\s+)?(get|set)\b(?:\s*(,)\s*(?:(private|internal|public)\s+)?(get|set)\b)?(?=\s*(?:$|//|\(\*|[)}\],]))`,
       captures: {
         1: { name: 'keyword.control.fsharp' }, 2: { name: 'storage.modifier.fsharp' }, 3: { name: 'keyword.fsharp' },
         4: { name: 'keyword.symbol.fsharp' }, 5: { name: 'storage.modifier.fsharp' }, 6: { name: 'keyword.fsharp' },

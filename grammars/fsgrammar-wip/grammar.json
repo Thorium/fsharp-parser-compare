@@ -960,7 +960,7 @@
                 {
                     "name": "binding.fsharp",
                     "comment": "let/and binding: the name is a function when parameters follow it",
-                    "begin": "\\b(let mutable|static let mutable|static let|let inline|let!|let|and inline|and(?!\\s+(?:get|set)\\b))(\\s+rec|mutable)?(\\s+\\[\\<.*\\>\\])?\\s*(private|internal|public)?\\s+(?:((?>``(?:[^`]|`(?!`))+``|[_[:alpha:]][\\w'\\.]*|\\(\\s*(?:\\|[^)]*\\||[!%&*+\\-./<=>?@^|~:]+)\\s*\\)))(?=\\s*(?:<[^=]*?>)?\\s*(?:\\(|[_[:alpha:]`\\[{?']))|(\\[[^-=]*\\]|``(?:[^`]|`(?!`))+``|[_[:alpha:]][\\w'\\.]*|\\(\\s*(?:\\|[^)]*\\||[!%&*+\\-./<=>?@^|~:]+)\\s*\\)))?",
+                    "begin": "\\b(let mutable|static let mutable|static let|let inline|let!|let|and inline|and(?!\\s+(?:get|set)\\b|\\s+(?:\\[<.*?>\\]\\s*)?(?:(?:private|internal|public)\\s+)?[A-Z][\\w']*(?>\\s*)(?:<[^=]*?>(?>\\s*))?(?:(?:private|internal|public)(?>\\s*))?(?:\\(|=|$)))(\\s+rec(?:\\s+inline\\b)?|mutable)?(\\s+\\[\\<.*\\>\\])?\\s*(private|internal|public)?\\s+(?:((?>``(?:[^`]|`(?!`))+``|[_[:alpha:]][\\w'\\.]*|\\(\\s*(?:\\|[^)]*\\||[!%&*+\\-./<=>?@^|~:]+)\\s*\\)))(?=\\s*(?:<[^=]*?>)?\\s*(?:\\(|[_[:alpha:]`\\[{?']))|(\\[[^-=]*\\]|``(?:[^`]|`(?!`))+``|[_[:alpha:]][\\w'\\.]*|\\(\\s*(?:\\|[^)]*\\||[!%&*+\\-./<=>?@^|~:]+)\\s*\\)))?",
                     "end": "\\s*((with inline|with)\\b|(=|\\n+=|(?<=\\=)))",
                     "beginCaptures": {
                         "1": {
@@ -1037,7 +1037,7 @@
                 },
                 {
                     "name": "binding.fsharp",
-                    "begin": "\\b(use!|use|and!|and(?!\\s+(?:get|set)\\b))\\s+(\\[[^-=]*\\]|[_[:alpha:]]([_[:alpha:]0-9\\._]+)*|``(?:[^`]|`(?!`))+``)?",
+                    "begin": "\\b(use!|use|and!|and(?!\\s+(?:get|set)\\b|\\s+(?:\\[<.*?>\\]\\s*)?(?:(?:private|internal|public)\\s+)?[A-Z][\\w']*(?>\\s*)(?:<[^=]*?>(?>\\s*))?(?:(?:private|internal|public)(?>\\s*))?(?:\\(|=|$)))\\s+(\\[[^-=]*\\]|[_[:alpha:]]([_[:alpha:]0-9\\._]+)*|``(?:[^`]|`(?!`))+``)?",
                     "end": "\\s*(=)",
                     "beginCaptures": {
                         "1": {
@@ -1057,14 +1057,11 @@
                 },
                 {
                     "name": "binding.fsharp",
-                    "begin": "(?<=with|and)\\s*\\b((get|set)\\s*(?=\\())(\\[[^-=]*\\]|[_[:alpha:]]([_[:alpha:]0-9\\._]+)*|``(?:[^`]|`(?!`))+``)?",
+                    "begin": "(?<=with|and)\\s*\\b((get|set)\\b\\s*(?=\\(|(?!(?:when|as)\\b)[_[:alpha:]]))",
                     "end": "\\s*(=|\\n+=|(?<=\\=))",
                     "beginCaptures": {
                         "2": {
                             "name": "keyword.fsharp"
-                        },
-                        "4": {
-                            "name": "variable.fsharp"
                         }
                     },
                     "endCaptures": {
@@ -1906,7 +1903,7 @@
             "patterns": [
                 {
                     "name": "record.fsharp",
-                    "begin": "\\b(type)[\\s]+(private|internal|public)?\\s*",
+                    "begin": "\\b(type)[\\s]+(private|internal|public)?\\s*|\\b(and)(?=\\s+(?:\\[<.*?>\\]\\s*)?(?:(?:private|internal|public)\\s+)?[A-Z][\\w']*(?>\\s*)(?:<[^=]*?>(?>\\s*))?(?:(?:private|internal|public)(?>\\s*))?(?:\\(|=|$))",
                     "end": "\\s*((with)|((as)\\s+([[:alpha:]0-9']+))|(=)|[\\n=]|(\\(\\)))",
                     "beginCaptures": {
                         "1": {
@@ -1914,6 +1911,9 @@
                         },
                         "2": {
                             "name": "storage.modifier.fsharp"
+                        },
+                        "3": {
+                            "name": "keyword.fsharp"
                         }
                     },
                     "endCaptures": {
@@ -2277,7 +2277,7 @@
             "comment": "List<int>(), typeof<Foo>, 1.0<m/s>: no space before `<`",
             "patterns": [
                 {
-                    "begin": "(?<=[\\w'])(<)(?=[\\w'^#(_](?:[^<>=|&;\\x22{}]|\\|\\s*null\\b|<[^<>=|&;\\x22{}]*>)*>)",
+                    "begin": "(?<=[\\w'])(<)(?=(?=[[:alpha:]_'^#(])(?:[^<>=|&;\\x22{}\\-\\w()\\[\\]/]|(?!(?:then|else|do|in|with|when|if|to|and|or)\\b)(?>\\w+)|->|-(?!>)|/(?!/)|\\|\\s*null\\b|<(?:[^<>=|&;\\x22{}()\\[\\]]|\\[,*\\])*>|\\((?:[^<>=|&;\\x22{}()\\[\\]]|->|\\([^<>=|&;\\x22{}()\\[\\]]*\\))*\\)|\\[[^<>=|&;\\x22{}()\\[\\]]*\\])*>)",
                     "end": "(>)",
                     "beginCaptures": {
                         "1": {
@@ -2388,7 +2388,7 @@
                 },
                 {
                     "comment": "member val P = 0 with get, set / with public get, private set",
-                    "match": "\\b(with)\\s+(?:(private|internal|public)\\s+)?(get|set)\\b(?:\\s*(,)\\s*(?:(private|internal|public)\\s+)?(get|set)\\b)?(?![\\w'])",
+                    "match": "\\b(with)\\s+(?:(private|internal|public)\\s+)?(get|set)\\b(?:\\s*(,)\\s*(?:(private|internal|public)\\s+)?(get|set)\\b)?(?=\\s*(?:$|//|\\(\\*|[)}\\],]))",
                     "captures": {
                         "1": {
                             "name": "keyword.control.fsharp"

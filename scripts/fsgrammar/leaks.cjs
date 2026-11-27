@@ -25,7 +25,8 @@ const depths = (g, lines) => {
   await onig.loadWASM(fs.readFileSync(path.join(NM, 'vscode-oniguruma/release/onig.wasm')).buffer);
   const [gOld, gNew] = [await load(oldF), await load(newF)];
   const files = fs.readFileSync(listF, 'utf8').split('\n').map(s => s.trim()).filter(Boolean);
-  let leakFiles = 0, fixFiles = 0;
+  let leakFiles = 0, fixFiles = 0, endShallower = 0;
+  const ends = [];
   const report = [];
   for (const f of files) {
     const lines = fs.readFileSync(f, 'utf8').replace(/\r/g, '').split('\n');
@@ -38,8 +39,14 @@ const depths = (g, lines) => {
     }
     if (worst >= 5) { leakFiles++; report.push(`${worst} lines from ${f.replace(/^.*examples\//, '')}:${worstAt + 1}: ${lines[worstAt].trim().slice(0, 110)}`); }
     if (better >= 5) fixFiles++;
+    // a scope still open on the last line never closed
+    const [ea, eb] = [a[a.length - 1].d, b[b.length - 1].d];
+    if (eb > ea) ends.push(`${f.replace(/^.*examples\//, '')} (${ea} -> ${eb})`);
+    if (eb < ea) endShallower++;
   }
   report.sort((x, y) => parseInt(y) - parseInt(x));
   console.log(`${files.length} files; ${leakFiles} with a deeper stack for 5+ lines in a row; ${fixFiles} with 5+ lines shallower`);
   console.log(report.slice(0, 30).join('\n'));
+  console.log(`${ends.length} files end with a deeper stack than before, ${endShallower} with a shallower one`);
+  console.log(ends.slice(0, 30).join('\n'));
 })();

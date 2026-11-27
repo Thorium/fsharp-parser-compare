@@ -134,6 +134,28 @@ const cases = [
   // F# 9 nullable
   ['let f (x: string | null) = x', [['null', 0, [TYPE]]]],
   ["let g<'T when 'T : not null> (x: 'T) = x", [['g', 0, [FN]]]],
+  // `and` in a type group declares a type; in a `let rec` group, a function or value
+  ['type A = { X: int }\nand B(x: int) =\n    member _.X = x', [['B', 0, [TYPE], [FN]], ['int', 1, [TYPE]], ['X', 1, [FN]]]],
+  ['and [<Struct>] D = { Y: int }', [['D', 0, [TYPE]], ['Struct', 0, [ATTR]]]],
+  ["and private E<'T> internal (v: 'T) =", [['E', 0, [TYPE], [FN]], ['internal', 0, ['storage.modifier']]]],
+  ['and C =\n    | P', [['C', 0, [TYPE]], ['P', 0, [CASE]]]],
+  ['and Upper x y = x + y', [['Upper', 0, [FN]]]],
+  ['and value = 3', [['value', 0, [VAR]]]],
+  ['let rec inline f x = x', [['f', 0, [FN]], ['rec inline', 0, ['keyword.fsharp'], [FN]]]],
+  // accessors with a bare parameter
+  ['    member x.Value\n        with get () = count\n        and set v = count <- v', [['set', 0, ['keyword.fsharp']], ['v', 0, ['variable.parameter']], ['v', 1, [], ['binding.fsharp']]]],
+  ['member x.P with set value = store <- value', [['set', 0, ['keyword.fsharp']], ['value', 0, ['variable.parameter']]]],
+  ['match m with set when set.IsEmpty -> 0\nlet after = 1', [['set', 0, [], ['keyword.fsharp']], ['after', 0, [VAR]]]],
+  ['let r2 = { r with get = 1 }', [['get', 0, [], ['keyword.fsharp']]]],
+  // comparisons are not type arguments
+  ['if a<b then c>d else e', [['then', 0, ['keyword.control'], [TYPE]], ['b', 0, [], [TYPE]]]],
+  ['| _ when a<b -> c', [['->', 0, ['keyword.symbol.arrow']], ['b', 0, [], [TYPE]]]],
+  ['let g = (fun i -> i<n), x>0\nlet after = 1', [['n', 0, [], [TYPE]], ['0', 0, ['constant.numeric']], ['after', 0, [VAR]]]],
+  ['let k = a<b // c>d', [['// c>d', 0, ['comment.line']]]],
+  ['let l = ResizeArray<unit -> unit>()', [['unit', 0, [TYPE]], ['unit', 1, [TYPE]]]],
+  ['let d = Dictionary<string, List<byte[]>>()', [['string', 0, [TYPE]], ['byte', 0, [TYPE]]]],
+  ['let p = Async<(int * (string * int)) option>.Return', [['int', 0, [TYPE]], ['option', 0, [TYPE]]]],
+  ['let q = xs |> Seq.cast<Dto> |> box<Bin>', [['Dto', 0, [TYPE]], ['Bin', 0, [TYPE]]]],
 ];
 
 (async () => {
