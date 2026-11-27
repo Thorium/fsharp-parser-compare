@@ -53,8 +53,10 @@ select { font: inherit; font-size: 12px; padding: 2px 4px; max-width: 40ch;
 #panes { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
   background: var(--line); min-height: 0; }
 .pane { background: var(--panel); display: flex; flex-direction: column; min-width: 0; }
-.pane-head { display: flex; align-items: center; gap: 8px;
+.pane-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 4px;
   padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex: none; }
+.pane-head .copy { display: flex; flex: none; gap: 4px; }
 .stats { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .stats b { color: var(--ink); font-weight: 600; }
 .stats .bad { color: var(--err-ink); font-weight: 600; }

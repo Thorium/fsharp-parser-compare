@@ -11,7 +11,7 @@
   <h1>F# tree-sitter grammars, side by side</h1>
   <p class="sub">
     Parse one source with two grammars at once — two repos, two versions of the same repo,
-    or a published build against your local one. Hover a token for its node chain,
+    a published build against your local one, or VS Code's TextMate grammar. Hover a token for its node chain,
     highlight capture and <code>tags.scm</code> definition.
   </p>
 </header>
@@ -90,6 +90,7 @@
       <div class="tabs" data-for="A">
         <button class="on" data-view="hl">Highlight</button><button data-view="tree">Tree</button><button data-view="err">Errors</button>
       </div>
+      <span class="copy"><button class="ghost sm" data-copy="A" title="Copy this view with its colours, to paste into a document, mail or slide">Copy</button><button class="ghost sm" data-copy-html="A" title="Copy this view as HTML source with inline colours">HTML</button></span>
     </div>
     <div class="pane-body" data-id="A"><pre id="out-A" class="out"></pre></div>
   </div>
@@ -101,6 +102,7 @@
       <div class="tabs" data-for="B">
         <button class="on" data-view="hl">Highlight</button><button data-view="tree">Tree</button><button data-view="err">Errors</button>
       </div>
+      <span class="copy"><button class="ghost sm" data-copy="B" title="Copy this view with its colours, to paste into a document, mail or slide">Copy</button><button class="ghost sm" data-copy-html="B" title="Copy this view as HTML source with inline colours">HTML</button></span>
     </div>
     <div class="pane-body" data-id="B"><pre id="out-B" class="out"></pre></div>
   </div>

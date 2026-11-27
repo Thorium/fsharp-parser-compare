@@ -8,6 +8,8 @@
   },
   "type": "commonjs",
   "dependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2",
     "web-tree-sitter": "^0.26.11"
   },
   "devDependencies": {

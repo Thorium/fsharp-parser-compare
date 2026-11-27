@@ -14,6 +14,11 @@
 //     node scripts/variant.mjs add --id my-build --label "local wip" \
 //       --wasm ../my/parser.wasm --highlights ../my/queries/highlights.scm
 //
+//   A TextMate grammar (one JSON file) instead:
+//
+//     node scripts/variant.mjs add --id fsgrammar-wip --label "fsgrammar (local edits)" \
+//       --grammar ../ionide-fsgrammar/grammars/fsharp.json
+//
 //   Remove one:  node scripts/variant.mjs rm --id my-build
 //   List:        node scripts/variant.mjs ls
 //
@@ -112,7 +117,14 @@ function cmdBuild(a) {
   if (!a.repo) die('--repo is required (a git URL or a local checkout path)');
 
   const repo = ensureClone(a.repo);
-  const ref = a.ref || run('git', ['-C', repo, 'rev-parse', '--abbrev-ref', 'HEAD']);
+  const cached = repo.startsWith(CACHE);
+  let ref = a.ref && a.ref !== true ? a.ref
+    : cached ? run('git', ['-C', repo, 'rev-parse', '--abbrev-ref', 'origin/HEAD'])
+    : run('git', ['-C', repo, 'rev-parse', '--abbrev-ref', 'HEAD']);
+  // A cached clone is only ever fetched, so its local branches stay where they were
+  // cloned; a branch name has to mean the remote's branch.
+  const exists = r => { try { run('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', r]); return true; } catch { return false; } };
+  if (cached && !ref.startsWith('origin/') && exists(`refs/remotes/origin/${ref}`)) ref = `origin/${ref}`;
   let sha;
   try { sha = run('git', ['-C', repo, 'rev-parse', '--short', ref]); }
   catch { die(`ref "${ref}" not found in ${repo}`); }
@@ -143,15 +155,23 @@ function cmdBuild(a) {
     const entry = {
       id: a.id,
       label: a.label && a.label !== true ? a.label : a.id,
-      version: a.version && a.version !== true ? a.version : `${ref} @ ${sha}`,
+      version: a.version && a.version !== true ? a.version : `${ref.replace(/^origin\//, '')} @ ${sha}`,
       repo: /^https?:|^git@/.test(a.repo) ? a.repo : undefined,
       wasm: `${a.id}/parser.wasm`,
     };
+    // A GitHub repo's queries are linked at the full commit sha rather than copied,
+    // as the release variants' are; anything else is copied in.
+    const gh = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(String(a.repo))?.[1];
+    const fullSha = gh && run('git', ['-C', repo, 'rev-parse', sha]);
     for (const q of ['highlights', 'tags']) {
-      const found = qDirs.map(d => path.join(wt, d, `${q}.scm`)).find(p => fs.existsSync(p));
-      if (found) entry[q] = place(a.id, found, `${q}.scm`);
-      else console.warn(`  note: no ${q}.scm found in ${qDirs.join(', ')}`);
+      const rel = qDirs.map(d => path.join(d, `${q}.scm`)).find(p => fs.existsSync(path.join(wt, p)));
+      if (!rel) { console.warn(`  note: no ${q}.scm found in ${qDirs.join(', ')}`); continue; }
+      entry[q] = gh && !a.queries
+        ? `https://raw.githubusercontent.com/${gh}/${fullSha}/${rel.split(path.sep).join('/')}`
+        : place(a.id, path.join(wt, rel), `${q}.scm`);
     }
+    for (const q of ['highlights', 'tags'])
+      if (isUrl(entry[q])) fs.rmSync(path.join(destDir, `${q}.scm`), { force: true });
     upsert(entry);
   } finally {
     run('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'inherit' });
@@ -169,6 +189,15 @@ function cmdAdd(a) {
     label: a.label && a.label !== true ? a.label : (existing.label || a.id),
     version: a.version && a.version !== true ? a.version : (existing.version || 'local'),
   };
+  // A TextMate grammar (e.g. a local ionide-fsgrammar edit) is one JSON file.
+  if (a.grammar && a.grammar !== true) {
+    if (!fs.existsSync(a.grammar)) die(`grammar: no such file: ${a.grammar}`);
+    if (a.wasm || a.highlights || a.tags) die('--grammar is a TextMate grammar; it takes no --wasm / --highlights / --tags');
+    try { JSON.parse(fs.readFileSync(a.grammar, 'utf8')); } catch (e) { die(`grammar: not JSON: ${e.message}`); }
+    for (const k of ['wasm', 'highlights', 'tags', 'release', 'main', 'textmate']) delete entry[k];
+    upsert({ ...entry, engine: 'textmate', grammar: place(a.id, a.grammar, 'grammar.json') });
+    return;
+  }
   let touched = false;
   for (const [flag, name, key] of [
     ['wasm', 'parser.wasm', 'wasm'],
@@ -205,7 +234,7 @@ function cmdRm(a) {
 
 function cmdLs() {
   for (const v of readIndex().variants) {
-    const size = isUrl(v.wasm) ? 'remote'
+    const size = v.engine === 'textmate' ? 'textmate' : isUrl(v.wasm) ? 'remote'
       : fs.existsSync(path.join(GRAMMARS, v.wasm))
         ? (fs.statSync(path.join(GRAMMARS, v.wasm)).size / 1048576).toFixed(1) + ' MB'
         : 'MISSING';

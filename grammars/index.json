@@ -6,6 +6,25 @@
   ],
   "variants": [
     {
+      "id": "fsgrammar-master",
+      "label": "ionide-fsgrammar",
+      "version": "master @ 0cb968a (2025-08-19), TextMate",
+      "repo": "https://github.com/ionide/ionide-fsgrammar",
+      "engine": "textmate",
+      "textmate": {
+        "source": "fsgrammar",
+        "sha": "0cb968a4b8fdb2e0656b95342cdffbeff04a1248"
+      },
+      "grammar": "https://raw.githubusercontent.com/ionide/ionide-fsgrammar/0cb968a4b8fdb2e0656b95342cdffbeff04a1248/grammars/fsharp.json"
+    },
+    {
+      "id": "fsgrammar-wip",
+      "label": "fsgrammar (local edits)",
+      "version": "interpolated-strings branch on master @ 0cb968a",
+      "engine": "textmate",
+      "grammar": "fsgrammar-wip/grammar.json"
+    },
+    {
       "id": "ionide-0.3.12",
       "label": "ionide 0.3.12",
       "version": "release 0.3.12 @ aefd0c8 (2026-09-12)",
@@ -36,16 +55,11 @@
     {
       "id": "ionide-main",
       "label": "ionide main",
-      "version": "main @ a194128 (2026-11-19), ionide 0.3.13 parser",
+      "version": "main @ 4cf8d03 (2026-11-24), built locally",
       "repo": "https://github.com/ionide/tree-sitter-fsharp",
-      "main": {
-        "source": "ionide",
-        "sha": "a19412828aec9150b8696cb6597396092b36336e",
-        "base": "ionide-0.3.13"
-      },
-      "wasm": "ionide-0.3.13/parser.wasm",
-      "highlights": "https://raw.githubusercontent.com/ionide/tree-sitter-fsharp/a19412828aec9150b8696cb6597396092b36336e/queries/highlights.scm",
-      "tags": "https://raw.githubusercontent.com/ionide/tree-sitter-fsharp/a19412828aec9150b8696cb6597396092b36336e/queries/tags.scm"
+      "wasm": "ionide-main/parser.wasm",
+      "highlights": "https://raw.githubusercontent.com/ionide/tree-sitter-fsharp/4cf8d030ac820f1c181670f0c49e7964fe3c614b/queries/highlights.scm",
+      "tags": "https://raw.githubusercontent.com/ionide/tree-sitter-fsharp/4cf8d030ac820f1c181670f0c49e7964fe3c614b/queries/tags.scm"
     },
     {
       "id": "ionide-npm-latest",

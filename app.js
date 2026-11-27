@@ -14,6 +14,7 @@ const cfg = {
 };
 let registry = { variants: [], default: [] };
 let last = null;        // most recent worker result, reused on tab switches
+let notice = '';        // shown in place of "ready" after the next parse
 // One counter for every message sent to the worker. Separate per-kind counters would
 // collide in the shared `id` field: a failing parse posts {type:'error', id} carrying
 // a parse id, which could match — and wrongly reject — a pending load.
@@ -60,7 +61,7 @@ worker.onmessage = (e) => {
     if (m.id !== seq) return;          // a newer keystroke already superseded this
     last = m.result;
     paint();
-    setStatus('ready');
+    if (notice) { fail(notice); notice = ''; } else setStatus('ready');
     return;
   }
   const w = waiting.get(m.id);
@@ -95,6 +96,8 @@ async function specFor(slotId) {
   const c = cfg[slotId];
   const v = variantById(c.variant);
   if (!v) throw new Error(`no variant selected for ${slotId}`);
+  if (v.engine === 'textmate')
+    return { engine: 'textmate', label: v.label, grammarKey: `url:${v.grammar}`, grammar: { url: resolveUrl(v.grammar) } };
 
   const wasmOver = c.over.wasm;
   const spec = {
@@ -130,8 +133,11 @@ async function loadSlot(slotId) {
   // stays loaded, so the header must keep naming it.
   $('name-' + slotId).textContent = spec.label;
   const v = variantById(cfg[slotId].variant);
-  $('meta-' + slotId).innerHTML =
-    `<span>${esc(v.version)}</span> · ABI ${m.meta.abi} · ${m.meta.nodeTypes} node types` +
+  const o = cfg[slotId].over;
+  $('meta-' + slotId).innerHTML = m.meta.engine === 'textmate'
+    ? `<span>${esc(v.version)}</span> · scope ${esc(m.meta.scope)} · ${m.meta.rules} rules` +
+      (o.wasm || o.highlights || o.tags ? ' · <span class="bad">overrides do not apply to a TextMate grammar</span>' : '')
+    : `<span>${esc(v.version)}</span> · ABI ${m.meta.abi} · ${m.meta.nodeTypes} node types` +
     (m.meta.hlError ? ` · <span class="bad">highlights.scm rejected</span>` : '') +
     (m.meta.tagError ? ` · <span class="bad">tags.scm rejected</span>` : '');
   return m.meta;
@@ -150,6 +156,7 @@ function fillPickers() {
     sel.value = cfg[slotId].variant;
     sel.addEventListener('change', async () => {
       cfg[slotId].variant = sel.value;
+      writeUrl();
       reload(slotId);
     });
   }
@@ -207,12 +214,14 @@ function paint() {
   for (const id of SLOTS) {
     const r = last[id];
     if (!r) continue;
+    const tm = r.engine === 'textmate';
     $('stats-' + id).innerHTML =
-      `<b>${r.ms.toFixed(1)} ms</b> · ${r.nodes} nodes · ${r.tags.length} tags · ` +
+      `<b>${r.ms.toFixed(1)} ms</b> · ${r.nodes} ${tm ? 'tokens' : 'nodes'} · ` +
+      (tm ? '' : `${r.tags.length} tags · `) +
       (r.errors + r.missing
-        ? `<span class="bad">${r.errors} ERROR${r.missing ? ` + ${r.missing} MISSING` : ''}</span>` +
+        ? `<span class="bad">${r.errors} ${tm ? 'invalid' : 'ERROR'}${r.missing ? ` + ${r.missing} MISSING` : ''}</span>` +
           ` · <span class="bad">${r.lost}/${r.lines} lines</span>`
-        : 'clean');
+        : tm ? 'no invalid tokens' : 'clean');
     $('out-' + id).innerHTML = r[views[id]];
   }
 }
@@ -246,7 +255,8 @@ function showTip(slotId, chain) {
   const tip = $('tip');
   if (!chain || !chain.length) { hideTip(); return; }
   const inner = chain[0];
-  const tag = last?.[slotId]
+  const tm = last?.[slotId]?.engine === 'textmate';
+  const tag = !tm && last?.[slotId]
     ? last[slotId].tags.find(t => inner.si < t.ei && inner.ei > t.si)
     : null;
 
@@ -257,13 +267,13 @@ function showTip(slotId, chain) {
             : `<span class="up">${label(n)}</span>`).join(' <span class="up">‹</span> ');
 
   tip.innerHTML =
-    `<div class="row chain"><span class="kind">node</span>${path}</div>` +
+    `<div class="row chain"><span class="kind">${tm ? 'scope' : 'node'}</span>${path}</div>` +
     `<div class="row"><span class="kind">at</span>${inner.row + 1}:${inner.col} · ${inner.si}–${inner.ei}</div>` +
-    `<div class="row"><span class="kind">capture</span>` +
-      (tipCap ? `<span class="cap">@${esc(tipCap)}</span>` : `<span class="none">none</span>`) + `</div>` +
-    `<div class="row"><span class="kind">tag</span>` +
+    `<div class="row"><span class="kind">${tm ? 'colour' : 'capture'}</span>` +
+      (tipCap ? `<span class="cap">${tm ? '' : '@'}${esc(tipCap)}</span>` : `<span class="none">none</span>`) + `</div>` +
+    (tm ? '' : `<div class="row"><span class="kind">tag</span>` +
       (tag ? `<span class="tagdef">@${esc(tag.kind)}</span> ${esc(tag.text)}`
-           : `<span class="none">none</span>`) + `</div>`;
+           : `<span class="none">none</span>`) + `</div>`);
 
   tip.hidden = false;
   const [x, y] = tipXY;
@@ -293,6 +303,69 @@ function wireTooltip() {
   }
 }
 
+/* ----------------------------------------------------------------- copy --- */
+// Pasting needs the colours on the elements themselves: the classes mean nothing
+// outside this page. Each element keeps only what differs from its parent.
+
+const COPY_PROPS = ['color', 'background-color', 'font-style', 'font-weight',
+  'text-decoration-line', 'border-radius', 'display', 'grid-template-columns', 'column-gap'];
+
+/** The pane's current view as one standalone <pre>, every style inlined. */
+function paneHtml(id) {
+  const pre = $('out-' + id);
+  const cs = getComputedStyle(pre);
+  const bg = getComputedStyle(pre.closest('.pane')).backgroundColor;
+  const clone = pre.cloneNode(true);
+  const from = pre.querySelectorAll('*'), to = clone.querySelectorAll('*');
+  to.forEach((el, i) => {
+    const own = getComputedStyle(from[i]), up = getComputedStyle(from[i].parentElement);
+    const decl = COPY_PROPS
+      .filter(p => own.getPropertyValue(p) !== up.getPropertyValue(p) &&
+                   !(p === 'background-color' && own.backgroundColor === 'rgba(0, 0, 0, 0)') &&
+                   !(p === 'display' && own.display === 'inline'))
+      .map(p => `${p}:${own.getPropertyValue(p)}`);
+    for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    if (decl.length) el.setAttribute('style', decl.join(';'));
+  });
+  clone.removeAttribute('id');
+  clone.removeAttribute('class');
+  clone.setAttribute('style', [
+    'margin:0', 'padding:8px 10px', 'white-space:pre', 'tab-size:4',
+    // Concrete fonts first: Word and Outlook take the first family they know, and
+    // know nothing of ui-monospace.
+    "font-family:Consolas,'Cascadia Mono',Menlo,'DejaVu Sans Mono',monospace",
+    `font-size:${cs.fontSize}`, `line-height:${cs.lineHeight}`,
+    `color:${cs.color}`, `background-color:${bg}`,
+  ].join(';'));
+  return clone.outerHTML;
+}
+
+/**
+ * Write to the clipboard from inside a copy event. Unlike navigator.clipboard this
+ * needs no permission, only the click, so it also works in embedded browsers and
+ * on plain-http hosts other than localhost.
+ */
+function copyViaEvent(data) {
+  const put = e => {
+    for (const [type, text] of Object.entries(data)) e.clipboardData.setData(type, text);
+    e.preventDefault();
+  };
+  document.addEventListener('copy', put);
+  try { return document.execCommand('copy'); }
+  finally { document.removeEventListener('copy', put); }
+}
+
+/** Rich copy carries text/plain too, so a code editor gets just the source. */
+function copyPane(btn, id, asSource) {
+  const html = paneHtml(id);
+  const data = asSource ? { 'text/plain': html }
+                        : { 'text/html': html, 'text/plain': $('out-' + id).innerText };
+  if (!copyViaEvent(data)) { fail('copy failed: the browser refused clipboard access'); return; }
+  const was = btn.textContent;
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = was; }, 1200);
+}
+
 /* ------------------------------------------------------------------ UI ---- */
 
 function wire() {
@@ -313,12 +386,16 @@ function wire() {
     tabs.addEventListener('click', e => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
-      views[tabs.dataset.for] = btn.dataset.view;
+      setView(tabs.dataset.for, btn.dataset.view);
+      writeUrl();
       hideTip();
       paint();
     });
   });
+  for (const btn of document.querySelectorAll('[data-copy]'))
+    btn.addEventListener('click', () => copyPane(btn, btn.dataset.copy, false));
+  for (const btn of document.querySelectorAll('[data-copy-html]'))
+    btn.addEventListener('click', () => copyPane(btn, btn.dataset.copyHtml, true));
   syncScroll();
   wireTooltip();
 }
@@ -349,6 +426,43 @@ function syncScroll() {
   }));
 }
 
+/* ------------------------------------------------------------ deep link --- */
+// ?a=<variant>&b=<variant>&va=<view>&vb=<view>. Both variants are always written,
+// so a link keeps meaning the same pair after `default` moves on. Local overrides
+// cannot be linked.
+
+const VIEWS = ['hl', 'tree', 'err'];
+const urlKey = (slotId, view) => (view ? 'v' : '') + slotId.toLowerCase();
+
+/** Apply the URL to cfg and views; returns the variant ids it named that do not exist. */
+function readUrl() {
+  const q = new URLSearchParams(location.search);
+  const unknown = [];
+  for (const id of SLOTS) {
+    const v = q.get(urlKey(id));
+    if (v && variantById(v)) cfg[id].variant = v;
+    else if (v) unknown.push(v);
+    const view = q.get(urlKey(id, true));
+    if (VIEWS.includes(view)) setView(id, view);
+  }
+  return unknown;
+}
+
+function writeUrl() {
+  const q = new URLSearchParams(location.search);
+  for (const id of SLOTS) {
+    q.set(urlKey(id), cfg[id].variant);
+    if (views[id] === 'hl') q.delete(urlKey(id, true)); else q.set(urlKey(id, true), views[id]);
+  }
+  history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`);
+}
+
+function setView(slotId, view) {
+  views[slotId] = view;
+  document.querySelectorAll(`.tabs[data-for="${slotId}"] button`)
+    .forEach(b => b.classList.toggle('on', b.dataset.view === view));
+}
+
 /* ---------------------------------------------------------------- boot ---- */
 
 async function boot() {
@@ -359,6 +473,7 @@ async function boot() {
   const [a, b] = registry.default ?? [];
   cfg.A.variant = variantById(a)?.id ?? registry.variants[0].id;
   cfg.B.variant = variantById(b)?.id ?? registry.variants[1]?.id ?? registry.variants[0].id;
+  const unknown = readUrl();
 
   wire();
   fillPickers();
@@ -369,6 +484,7 @@ async function boot() {
   await loadSample();
   for (const id of SLOTS) await loadSlot(id);
   parse();
+  if (unknown.length) notice = `not in grammars/index.json: ${unknown.join(', ')}; showing the default instead`;
 }
 
 boot().catch(e => fail('startup failed: ' + (e.message || e)));

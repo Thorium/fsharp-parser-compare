@@ -13,6 +13,8 @@ The two sides are *variants* picked from a registry, so this compares:
 * two versions of the *same* repo — v0.5 against v0.6, `main` against the last release;
 * a published build against one you just built locally;
 * the same parser with two different `highlights.scm` — "is my query edit better or worse?"
+* a tree-sitter grammar against [`ionide/ionide-fsgrammar`](https://github.com/ionide/ionide-fsgrammar),
+  the TextMate grammar VS Code colours F# with.
 
 Type in the editor, or open a local `.fs`/`.fsx`. `samples/everyday.fs` is loaded at
 startup: a short tour of ordinary F# that both shipped grammars parse cleanly, so the
@@ -25,6 +27,11 @@ differences you see there are highlighting and tree shape rather than errors.
 * **Tree** — the parse tree, error nodes in red.
 * **Errors** — one row per ERROR/MISSING node with its line, column and source line.
 
+**Copy** puts the pane's current view on the clipboard with its colours inlined, for
+pasting into a document, mail or slide (a code editor gets the plain text). **HTML**
+copies the same thing as markup, for a web page or blog post. Both take the colours
+of the theme on screen, so switch to ☀ light first for a white background.
+
 The per-pane stat line is the quick verdict: parse time, node count, tag count, and
 `N ERROR · lost/total lines`.
 
@@ -33,6 +40,24 @@ Hovering a token in the Highlight view shows the node chain at that offset, the
 tree-sitter has no hover of its own — that is an LSP concern — but `tags.scm` is what
 drives GitHub's code navigation, so its `@definition.*` / `@name` pairs are the closest
 thing a grammar alone can offer.
+
+### TextMate variants
+
+A TextMate grammar is regular expressions matched line by line, so it gives scopes per
+token and no tree. For such a variant (`fsgrammar-master`):
+
+* **Highlight** — each token is coloured by its innermost scope that maps to a colour
+  (`comment`, `string`, `constant.numeric`, `keyword.symbol` / `keyword.operator` as
+  operators, other `keyword` / `storage`, `entity.name.type`, `entity.name.function`,
+  `variable`, `punctuation`); container scopes such as `binding.fsharp` are skipped.
+  The colour set is the same as for tree-sitter, so the two sides compare directly.
+* **Tree** — the token list: position, text and scope stack, innermost first.
+* **Errors** — tokens the grammar itself scopes `invalid.*` (fsgrammar: bad escapes in
+  strings). There is no other error detection.
+* Hover shows the scope stack and the scope that gave the colour. Overrides do not apply.
+
+This is plain TextMate colouring. In VS Code with Ionide, the F# language server paints
+semantic tokens on top of it, so the editor shows more than this pane does.
 
 ## Choosing what to compare
 
@@ -45,6 +70,11 @@ Everything is behind the **⚙ Grammars** button. Each side has:
 
 So "does my edited query behave better?" is: pick the variant on both sides, override
 `highlights.scm` on one, and compare. Same for a freshly built `parser.wasm`.
+
+The address bar follows the selection, so a comparison can be linked:
+`?a=ionide-0.3.13&b=maxim-0.2.1&vb=tree`. `a` and `b` are variant ids from
+`grammars/index.json`; `va` and `vb` pick a pane's view (`hl`, `tree` or `err`;
+Highlight when absent). Overrides are local files and are not part of the link.
 
 ## Managing variants
 
@@ -59,6 +89,10 @@ node scripts/variant.mjs build --id ionide-0.3.2 --label "ionide 0.3.2" \
 # register files you already have (a local build, a release artifact, one edited query)
 node scripts/variant.mjs add --id wip --label "my branch" \
   --wasm ../build/parser.wasm --highlights ../my/queries/highlights.scm
+
+# a TextMate grammar, e.g. a local ionide-fsgrammar edit (re-run to pick up changes)
+node scripts/variant.mjs add --id fsgrammar-wip --label "fsgrammar (local edits)" \
+  --grammar ../ionide-fsgrammar/grammars/fsharp.json
 
 node scripts/variant.mjs rm --id wip
 ```
@@ -95,6 +129,10 @@ prints a warning with the `variant.mjs build` command that rebuilds it. `--no-ma
 skips this step. `variant.mjs rm` refuses to delete a release whose wasm a `-main`
 variant still uses.
 
+`fsgrammar-master` follows ionide-fsgrammar's default branch at the newest commit that
+touches `grammars/fsharp.json`, linked like the queries. Each new version is tokenized
+with this project's `vscode-textmate` before it is registered.
+
 `.github/workflows/refresh.yml` runs this weekly on Mondays (and on demand from the
 Actions tab) and commits what it changes to `main`. GitHub disables scheduled workflows after 60 days
 without repository activity; re-enable it from the Actions tab if that happens.
@@ -122,6 +160,9 @@ refused at load time with an ABI error). Override it with `$TREE_SITTER` if you 
   ]
 }
 ```
+
+A TextMate variant has `"engine": "textmate"` and a `grammar` (the grammar JSON) in
+place of `wasm` / `highlights` / `tags`.
 
 Paths are relative to `grammars/`. **A value starting with `http://` or `https://` is
 fetched from there instead.** Upstream queries are linked this way rather than copied.
@@ -161,7 +202,7 @@ The grammar blobs are ~11 MB each — well inside GitHub's 100 MB per-file limit
 
 ## Notes
 
-* All tree-sitter work runs in a Web Worker: Chrome refuses synchronous WebAssembly
+* All parsing runs in a Web Worker: Chrome refuses synchronous WebAssembly
   instantiation on the main thread above 4 KB, and these modules are ~11 MB. Loaded
   languages and compiled queries are cached, so switching a pane back to something
   already seen is instant.
@@ -183,19 +224,24 @@ The grammar blobs are ~11 MB each — well inside GitHub's 100 MB per-file limit
 
 ## Third-party content
 
-This repository redistributes build artifacts and query files from three upstream
-projects. Full licence texts are in [`licenses/`](licenses/).
+This repository redistributes build artifacts and runtimes from the projects below.
+Full licence texts are in [`licenses/`](licenses/).
 
 | Files here | From | Licence |
 |---|---|---|
 | `grammars/ionide-*/*` | [ionide/tree-sitter-fsharp](https://github.com/ionide/tree-sitter-fsharp) | MIT — © 2023 Nikolaj Sidorenco |
 | `grammars/maxim-*/*` | [MangelMaxime/tree-sitter-fsharp](https://github.com/MangelMaxime/tree-sitter-fsharp) | Apache-2.0 — © 2026 Mangel Maxime |
 | `vendor/web-tree-sitter.*` | [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter) | MIT — © 2018 Max Brunsfeld |
+| `vendor/vscode-textmate.js` | [microsoft/vscode-textmate](https://github.com/microsoft/vscode-textmate) | MIT — © Microsoft Corporation |
+| `vendor/vscode-oniguruma.js`, `vendor/onig.wasm` | [microsoft/vscode-oniguruma](https://github.com/microsoft/vscode-oniguruma), which compiles in [Oniguruma](https://github.com/kkos/oniguruma) | MIT — © Microsoft Corporation; Oniguruma BSD-2-Clause (see `vscode-oniguruma.NOTICES`) |
+
+ionide-fsgrammar (MIT — © 2015 Krzysztof Cieslak) is not stored here: `fsgrammar-master`
+links its `grammars/fsharp.json` at a fixed commit.
 
 The release variants (`ionide-<tag>`, `maxim-<tag>`) carry the `tree-sitter-fsharp.wasm`
 asset from that GitHub release unchanged; a `-main` variant built with `variant.mjs build`
-is an unmodified compilation of that project's committed grammar sources. Upstream `.scm` files are not stored here; they are linked
-at a fixed commit. The `-wip` variants hold local edits. No upstream source was altered.
+is an unmodified compilation of that project's committed grammar sources. Upstream
+`.scm` files are not stored here; they are linked at a fixed commit. The `-wip` variants hold local edits. No upstream source was altered.
 Variants you add yourself carry their own upstream licence — record it here if you
 publish the result.
 

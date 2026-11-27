@@ -20,18 +20,26 @@
 // `<source>-main` follows the default branch: the newest release's wasm plus the
 // branch head's queries, while no grammar file has changed since that release. Once
 // one has, it is left as it is with a warning, and needs `variant.mjs build`.
-// --no-main skips this.
+// --no-main skips this, and the TextMate grammars below.
+//
+// ionide-fsgrammar (VS Code's TextMate grammar for F#) is registered as
+// `fsgrammar-<branch>`, linked at the newest commit that touches grammars/fsharp.json.
 //
 // Set GITHUB_TOKEN (or GH_TOKEN) to lift the API limit of 60 requests an hour.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { ROOT, GRAMMARS, readIndex, writeIndex } from './registry.mjs';
 
 const SOURCES = [
-  { key: 'ionide', label: 'ionide', repo: 'ionide/tree-sitter-fsharp' },
+  { key: 'ionide', label: 'ionide', repo: 'ionide/tree-sitter-fsharp', subdir: 'fsharp' },
   { key: 'maxim', label: 'maxim', repo: 'MangelMaxime/tree-sitter-fsharp' },
+];
+// TextMate grammars, followed at the newest commit that touches the grammar file.
+const TEXTMATE = [
+  { key: 'fsgrammar', label: 'ionide-fsgrammar', repo: 'ionide/ionide-fsgrammar', file: 'grammars/fsharp.json' },
 ];
 const ASSET = 'tree-sitter-fsharp.wasm';
 const QUERIES = ['highlights', 'tags'];
@@ -81,7 +89,8 @@ async function releases(src, withPre) {
 const variantId = (src, tag) => `${src.key}-${tag.replace(/^v/, '')}`;
 
 /** Pinned to the full commit sha, so the file can never change under the variant. */
-const rawQuery = (repo, sha, q) => `https://raw.githubusercontent.com/${repo}/${sha}/queries/${q}.scm`;
+const rawFile = (repo, sha, file) => `https://raw.githubusercontent.com/${repo}/${sha}/${file}`;
+const rawQuery = (repo, sha, q) => rawFile(repo, sha, `queries/${q}.scm`);
 
 /* ---------------------------------------------------------------- verify --- */
 
@@ -119,6 +128,17 @@ async function verify(wasm, queries) {
 // bindings, package metadata) leaves the newest release's wasm valid for main.
 const touchesGrammar = f => !f.startsWith('bindings/') && /(^|\/)(grammar\.js$|src\/|common\/)/.test(f);
 
+/**
+ * Grammar file path -> blob sha at a ref. Comparing two of these finds grammar
+ * changes without the compare API, which gives up (422) on a diff that includes a
+ * regenerated parser.c.
+ */
+async function grammarBlobs(repo, ref) {
+  const t = await api(`repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+  if (t.truncated) die(`${repo}: file tree at ${ref} is too large to list`);
+  return new Map(t.tree.filter(e => e.type === 'blob' && touchesGrammar(e.path)).map(e => [e.path, e.sha]));
+}
+
 const newestRelease = (idx, key) => idx.variants
   .filter(v => v.release?.source === key)
   .sort((x, y) => y.release.published.localeCompare(x.release.published))[0];
@@ -144,12 +164,13 @@ async function trackMain(src, idx, dry) {
     return null;
   }
 
-  const cmp = await api(`repos/${src.repo}/compare/${encodeURIComponent(base.release.tag)}...${sha}`);
-  const grammar = cmp.files.length >= 300 ? ['(over 300 files changed)'] : cmp.files.map(f => f.filename).filter(touchesGrammar);
+  const [then, now] = await Promise.all([grammarBlobs(src.repo, base.release.tag), grammarBlobs(src.repo, sha)]);
+  const grammar = [...new Set([...then.keys(), ...now.keys()])].filter(p => then.get(p) !== now.get(p));
   if (grammar.length) {
     warn(`${id}: ${branch} @ ${short} changes the grammar since ${base.release.tag} ` +
          `(${grammar.slice(0, 5).join(', ')}${grammar.length > 5 ? ', …' : ''}); left as is. ` +
-         `Build it with: node scripts/variant.mjs build --id ${id} --repo https://github.com/${src.repo}`);
+         `Build it with: node scripts/variant.mjs build --id ${id} --label "${src.label} main" ` +
+         `--repo https://github.com/${src.repo}${src.subdir ? ` --subdir ${src.subdir}` : ''}`);
     return null;
   }
   if (dry) { console.log(`${id}: would point at ${branch} @ ${short} with the ${base.id} parser`); return null; }
@@ -171,6 +192,58 @@ async function trackMain(src, idx, dry) {
     wasm: base.wasm,
   };
   for (const q of Object.keys(queries)) entry[q] = rawQuery(src.repo, sha, q);
+  const i = idx.variants.findIndex(v => v.id === id);
+  if (i >= 0) idx.variants[i] = entry; else idx.variants.push(entry);
+  console.log(`  ${id} — ${entry.version}`);
+  return id;
+}
+
+/* -------------------------------------------------------------- textmate --- */
+
+/**
+ * Tokenize the startup sample with this project's vscode-textmate, so a grammar
+ * the page cannot load is never registered.
+ */
+async function verifyTextmate(text) {
+  const req = createRequire(path.join(ROOT, 'package.json'));
+  let vsctm, onig;
+  try { vsctm = req('vscode-textmate'); onig = req('vscode-oniguruma'); }
+  catch { console.warn('  note: vscode-textmate missing (npm ci); skipping load check'); return; }
+  await onig.loadWASM(fs.readFileSync(req.resolve('vscode-oniguruma/release/onig.wasm')).buffer);
+  const raw = vsctm.parseRawGrammar(text, 'grammar.json');
+  const registry = new vsctm.Registry({
+    onigLib: Promise.resolve({ createOnigScanner: p => new onig.OnigScanner(p), createOnigString: s => new onig.OnigString(s) }),
+    loadGrammar: async s => s === raw.scopeName ? raw : null,
+  });
+  const grammar = await registry.loadGrammar(raw.scopeName);
+  if (!grammar) throw new Error(`grammar ${raw.scopeName} did not load`);
+  let rule = vsctm.INITIAL;
+  for (const line of fs.readFileSync(path.join(ROOT, 'samples', 'everyday.fs'), 'utf8').split('\n'))
+    rule = grammar.tokenizeLine(line.replace(/\r$/, ''), rule).ruleStack;
+}
+
+/** Point `<key>-<branch>` at the newest default-branch commit touching the grammar file. */
+async function trackTextmate(src, idx, dry) {
+  const { default_branch: branch } = await api(`repos/${src.repo}`);
+  const [head] = await api(`repos/${src.repo}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(src.file)}&per_page=1`);
+  if (!head) { warn(`${src.key}: no commit touches ${src.file}`); return null; }
+  const id = `${src.key}-${branch}`, sha = head.sha, short = sha.slice(0, 7);
+  if (idx.variants.find(v => v.id === id)?.textmate?.sha === sha) {
+    console.log(`${id}: up to date (${branch} @ ${short})`);
+    return null;
+  }
+  if (dry) { console.log(`${id}: would point at ${branch} @ ${short}`); return null; }
+  const url = rawFile(src.repo, sha, src.file);
+  await verifyTextmate((await download(url)).toString('utf8'));
+  const entry = {
+    id,
+    label: src.label,
+    version: `${branch} @ ${short} (${head.commit.committer.date.slice(0, 10)}), TextMate`,
+    repo: `https://github.com/${src.repo}`,
+    engine: 'textmate',
+    textmate: { source: src.key, sha },
+    grammar: url,
+  };
   const i = idx.variants.findIndex(v => v.id === id);
   if (i >= 0) idx.variants[i] = entry; else idx.variants.push(entry);
   console.log(`  ${id} — ${entry.version}`);
@@ -263,7 +336,9 @@ for (const src of sources) {
       console.log(`  added ${id} — ${entry.version}`);
     } catch (e) {
       failed = true;
-      fs.rmSync(path.join(GRAMMARS, id), { recursive: true, force: true });
+      // A re-fetch (--tag, --force) of a registered release keeps its files: fetchRelease
+      // replaces them only after every download and check has passed.
+      if (!idx.variants.some(v => v.id === id)) fs.rmSync(path.join(GRAMMARS, id), { recursive: true, force: true });
       console.error(`  error: ${id}: ${e.message}`);
     }
   }
@@ -271,6 +346,15 @@ for (const src of sources) {
   if (!a.tag && !a['no-main']) {
     const id = await trackMain(src, idx, a['dry-run']);
     if (id) { changed.push(id); dropUnused(idx, id); }
+  }
+}
+
+if (!a.tag && !a.source && !a['no-main']) {
+  for (const src of TEXTMATE) {
+    try { const id = await trackTextmate(src, idx, a['dry-run']); if (id) changed.push(id); }
+    // Like a -main variant that cannot move, a TextMate grammar that fails its check
+    // stays where it was; it must not stop this week's releases being committed.
+    catch (e) { warn(`${src.key}: ${e.message}; left as is`); }
   }
 }
 
