@@ -20,7 +20,10 @@ const cases = [
     ['}', 0, [CLOSE]],
     ['!', 0, [STR], [EMB]],
   ]],
-  ['$"{{literal}} {x}"', [['{{', 0, [ESC], [EMB]], ['}}', 0, [ESC]], ['x', 0, [EMB]]]],
+  // doubled braces are literal braces: string colour, as in VS Code's C# grammar
+  ['$"{{literal}} {x}"', [['{{', 0, [STR], [ESC, EMB]], ['}}', 0, [STR], [ESC, EMB]], ['x', 0, [EMB]]]],
+  ['$@"{{a}} {x}"', [['{{', 0, [STR], [ESC, EMB]], ['x', 0, [EMB]]]],
+  ['$"""{{a}} {x}"""', [['{{', 0, [STR], [ESC, EMB]], ['x', 0, [EMB]]]],
   ['$"{x:N2} and {d:yyyyMMdd}"', [[':N2', 0, [FMT]], [':yyyyMMdd', 0, [FMT]]]],
   ['$"{(fun (x:int) -> x) 3}"', [[')', 0, [EMB], [FMT]], ['int', 0, [EMB], [FMT]]]],
   ['$"{x :: xs}"', [[' xs', 0, [EMB], [FMT]]]],
@@ -28,6 +31,11 @@ const cases = [
   ['$"""{ match o with :? int -> 1 | _ -> 0 }"""', [[':?', 0, [EMB], [FMT]], ['int', 0, [EMB], [FMT]]]],
   ['$"{t:HH:mm} {x,-10:N2}"', [[':HH:mm', 0, [FMT]], [':N2', 0, [FMT]]]],
   ['$"{folder}\\{file}.txt"', [['file', 0, [EMB], ['invalid.illegal']], ['.txt', 0, [STR], [EMB]]]],
+  // \ before a hole is an unknown escape like \q (red), on the backslash only: the { still opens the hole
+  ['$"{folder}\\{file}.txt"', [['\\', 0, ['invalid.illegal'], [EMB]], ['{', 1, [OPEN], ['invalid.illegal']]]],
+  ['$"a\\{{b}}"', [['\\', 0, ['invalid.illegal']]]],
+  ['$@"C:\\{dir}"', [['C:\\', 0, [STR], ['invalid.illegal']]]],
+  ['$"""a\\{name}"""', [['a\\', 0, [STR], ['invalid.illegal']]]],
   ['$"C:\\Users\\{name}\\Documents"', [['name', 0, [EMB]], ['"', 0, ['punctuation.definition.string.end.fsharp']]]],
   ['let p = $"C:\\Users"\nlet after = 1', [['1', 0, ['constant.numeric'], [STR]]]],
   ['$"%d{count} items"', [['count', 0, [EMB]], [' items', 0, [STR], [EMB]]]],

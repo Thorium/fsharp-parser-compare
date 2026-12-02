@@ -73,7 +73,7 @@ So "does my edited query behave better?" is: pick the variant on both sides, ove
 `highlights.scm` on one, and compare. Same for a freshly built `parser.wasm`.
 
 The address bar follows the selection, so a comparison can be linked:
-`?a=ionide-0.3.13&b=maxim-0.2.1&vb=tree`. `a` and `b` are variant ids from
+`?a=ionide-0.3.13&b=maxim-0.3.0&vb=tree`. `a` and `b` are variant ids from
 `grammars/index.json`; `va` and `vb` pick a pane's view (`hl`, `tree` or `err`;
 Highlight when absent). Overrides are local files and are not part of the link.
 
@@ -152,7 +152,7 @@ refused at load time with an ABI error). Override it with `$TREE_SITTER` if you 
 
 ```json
 {
-  "default": ["ionide-0.3.13", "maxim-0.2.1"],
+  "default": ["ionide-0.3.13", "maxim-0.3.0"],
   "variants": [
     { "id": "ionide-0.3.13", "label": "ionide 0.3.13", "version": "release 0.3.13 @ 12ed86c",
       "wasm": "ionide-0.3.13/parser.wasm",

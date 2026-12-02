@@ -8,6 +8,7 @@ const onig = require(path.join(NM, 'vscode-oniguruma'));
 
 const FN = 'entity.name.function.fsharp', VAR = 'variable.fsharp', CASE = 'variable.other.enummember.fsharp';
 const TYPE = 'entity.name.type.fsharp', KW = 'keyword', SYM = 'keyword.symbol.fsharp', DIR = 'keyword.control.directive.fsharp';
+const PSYM = 'entity.name.variable.preprocessor.symbol.fsharp', LOGIC = 'keyword.operator.logical.fsharp';
 const Q = 'keyword.other.query.fsharp', NS = 'entity.name.namespace.fsharp', STR = 'string.quoted', ATTR = 'support.function.attribute.fsharp';
 
 // [source, [[token text, nth occurrence (0-based), scopes that must be present, scopes that must be absent]]]
@@ -106,8 +107,18 @@ const cases = [
   ['query {\n    for x in xs do\n    count\n}\nlet count = 1', [['count', 0, [Q]], ['count', 1, [VAR], [Q]]]],
   ['let where = 1\nselect x', [['select', 0, [], [Q]]]],
   ['query { for p in ps do select {| N = p.Name |} }\nlet after = 1', [['after', 0, [VAR]]]],
+  // for/in/do in a query are query keywords, like C# LINQ's from/in; loops elsewhere stay control keywords
+  ['query {\n    for c in customers do\n    join o in orders on (c.Id = o.CustomerId)\n    select c\n}', [
+    ['for', 0, [Q], ['keyword.control']], ['in', 0, [Q]], ['do', 0, [Q]], ['in', 1, [Q]], ['select', 0, [Q]],
+  ]],
+  ['for x in xs do\n    printfn "%d" x', [['for', 0, ['keyword.control'], [Q]], ['in', 0, ['keyword.control'], [Q]], ['do', 0, ['keyword.control'], [Q]]]],
+  ['query { for x in xs do select x }\nfor y in ys do ()', [['for', 0, [Q]], ['for', 1, ['keyword.control'], [Q]]]],
   // directives
-  ['#if DEBUG && !NETCOREAPP', [['#if DEBUG && !NETCOREAPP', 0, [DIR]]]],
+  // #if / #elif conditions as in VS Code's C# grammar: symbols, logical operators, parentheses
+  ['#if DEBUG && !NETCOREAPP', [['#if', 0, [DIR]], ['DEBUG', 0, [PSYM], [DIR]], ['&&', 0, [LOGIC]], ['!', 0, [LOGIC]], ['NETCOREAPP', 0, [PSYM]]]],
+  ['#elif (NET6_0 || NET7_0) && !MONO\nlet after = 1', [['#elif', 0, [DIR]], ['(', 0, [SYM]], ['NET6_0', 0, [PSYM]], ['||', 0, [LOGIC]], ['MONO', 0, [PSYM]], ['after', 0, [VAR], [PSYM]]]],
+  ['#if INTERACTIVE // comment', [['INTERACTIVE', 0, [PSYM]], ['// comment', 0, ['comment.line']]]],
+  ['    #if DEBUG\n    let x = 1', [['#if', 0, [DIR]], ['DEBUG', 0, [PSYM]], ['let', 0, ['keyword']], ['x', 0, [VAR], [PSYM]]]],
   ['#endif', [['#endif', 0, [DIR]]]],
   ['#r "nuget: FSharp.Data"', [['#r', 0, [DIR]], ['nuget: FSharp.Data', 0, [STR]]]],
   ['#load "Script.fsx"', [['#load', 0, [DIR]]]],
@@ -156,6 +167,16 @@ const cases = [
   ['let d = Dictionary<string, List<byte[]>>()', [['string', 0, [TYPE]], ['byte', 0, [TYPE]]]],
   ['let p = Async<(int * (string * int)) option>.Return', [['int', 0, [TYPE]], ['option', 0, [TYPE]]]],
   ['let q = xs |> Seq.cast<Dto> |> box<Bin>', [['Dto', 0, [TYPE]], ['Bin', 0, [TYPE]]]],
+  // :? :> := inside { } are operators, not a record field's type annotation
+  ['task {\n    try return 1\n    with\n    | :? E as e -> return $"x {e.Message}"\n}\nlet after = 1',
+    [[':?', 0, [SYM]], ['E', 0, [TYPE]], ['return', 1, ['keyword.control'], [TYPE]], ['x ', 0, [STR]], ['after', 0, [VAR], [STR]]]],
+  ['async { return x :> obj }\nlet after = 1', [['return', 0, ['keyword.control'], [TYPE]], ['after', 0, [VAR]]]],
+  ['{ A = let _ = order := !order + "1" in 1 }', [['1', 0, [STR]]]],
+  ['let r = { Name: string; Value: int }', [['string', 0, [TYPE]], ['int', 0, [TYPE]]]],
+  // a quote that ends an identifier (x') does not start a char literal
+  ['let s = $"the method \'{method\'}\' and"\nlet after = 1', [['after', 0, [VAR], [STR]]]],
+  ["let c = f x' 'a'", [["'a'", 0, [STR]]]],
+  ["let d = (x', '}')", [["'}'", 0, [STR]]]],
 ];
 
 (async () => {

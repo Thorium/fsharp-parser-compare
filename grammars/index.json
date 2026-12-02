@@ -2,7 +2,7 @@
   "$comment": "Grammar variants. Paths are relative to this file; a value starting with http(s):// is fetched from that URL instead. Manage with: node scripts/variant.mjs",
   "default": [
     "ionide-0.3.13",
-    "maxim-0.2.1"
+    "maxim-0.3.0"
   ],
   "variants": [
     {
@@ -107,18 +107,32 @@
       "tags": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/913bc9e78c6cb66642f49c794579aecd9a36868c/queries/tags.scm"
     },
     {
+      "id": "maxim-0.3.0",
+      "label": "maxim 0.3.0",
+      "version": "release v0.3.0 @ b044f21 (2026-12-02)",
+      "repo": "https://github.com/MangelMaxime/tree-sitter-fsharp",
+      "release": {
+        "source": "maxim",
+        "tag": "v0.3.0",
+        "published": "2026-12-02T20:51:53Z"
+      },
+      "wasm": "maxim-0.3.0/parser.wasm",
+      "highlights": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/b044f2106c7a549e53ea410ebfba036d6447a118/queries/highlights.scm",
+      "tags": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/b044f2106c7a549e53ea410ebfba036d6447a118/queries/tags.scm"
+    },
+    {
       "id": "maxim-main",
       "label": "maxim main",
-      "version": "main @ 6403a1c (2026-10-06), maxim 0.2.1 parser",
+      "version": "main @ b044f21 (2026-12-02), maxim 0.3.0 parser",
       "repo": "https://github.com/MangelMaxime/tree-sitter-fsharp",
       "main": {
         "source": "maxim",
-        "sha": "6403a1cb5fad2162c4fb56bf5d5273a4348c25f3",
-        "base": "maxim-0.2.1"
+        "sha": "b044f2106c7a549e53ea410ebfba036d6447a118",
+        "base": "maxim-0.3.0"
       },
-      "wasm": "maxim-0.2.1/parser.wasm",
-      "highlights": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/6403a1cb5fad2162c4fb56bf5d5273a4348c25f3/queries/highlights.scm",
-      "tags": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/6403a1cb5fad2162c4fb56bf5d5273a4348c25f3/queries/tags.scm"
+      "wasm": "maxim-0.3.0/parser.wasm",
+      "highlights": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/b044f2106c7a549e53ea410ebfba036d6447a118/queries/highlights.scm",
+      "tags": "https://raw.githubusercontent.com/MangelMaxime/tree-sitter-fsharp/b044f2106c7a549e53ea410ebfba036d6447a118/queries/tags.scm"
     },
     {
       "id": "maxim-wip",
